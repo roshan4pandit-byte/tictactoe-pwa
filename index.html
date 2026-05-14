@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="theme-color" content="#0f172a" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>Tic Tac Toe</title>
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icon-192.png" />
+<style>
+  *,*::before,*::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    height: 100%;
+    background: #0f172a;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+    touch-action: manipulation;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  header { padding: 20px 16px 8px; text-align: center; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: 1px; font-weight: 600; }
+  .status {
+    margin-top: 10px;
+    font-size: 18px;
+    min-height: 24px;
+    color: #94a3b8;
+  }
+  .status.win-x { color: #38bdf8; }
+  .status.win-o { color: #f472b6; }
+  .scoreboard {
+    display: flex;
+    gap: 14px;
+    margin: 14px 0 6px;
+    font-size: 14px;
+  }
+  .score {
+    background: #1e293b;
+    padding: 8px 14px;
+    border-radius: 10px;
+    min-width: 70px;
+    text-align: center;
+  }
+  .score b { display: block; font-size: 18px; margin-top: 2px; }
+  .score.x b { color: #38bdf8; }
+  .score.o b { color: #f472b6; }
+  main {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+  }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    gap: 8px;
+    width: min(92vw, 92vh, 420px);
+    aspect-ratio: 1 / 1;
+    background: #1e293b;
+    padding: 8px;
+    border-radius: 16px;
+  }
+  .cell {
+    background: #334155;
+    border: none;
+    border-radius: 10px;
+    font-size: clamp(48px, 16vw, 96px);
+    font-weight: 700;
+    color: #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+    font-family: inherit;
+  }
+  .cell:active:not(:disabled) { transform: scale(0.95); }
+  .cell:disabled { cursor: default; }
+  .cell.x { color: #38bdf8; }
+  .cell.o { color: #f472b6; }
+  .cell.win { background: #fbbf24; color: #0f172a; }
+  footer { padding: 16px; display: flex; gap: 10px; }
+  button.action {
+    background: #38bdf8;
+    color: #0f172a;
+    border: none;
+    padding: 12px 22px;
+    border-radius: 10px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  button.action.secondary {
+    background: #334155;
+    color: #e2e8f0;
+  }
+  button.action:active { transform: scale(0.97); }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Tic Tac Toe</h1>
+    <div class="status" id="status">X's turn</div>
+    <div class="scoreboard">
+      <div class="score x">X<b id="scoreX">0</b></div>
+      <div class="score">Draws<b id="scoreD">0</b></div>
+      <div class="score o">O<b id="scoreO">0</b></div>
+    </div>
+  </header>
+  <main>
+    <div class="board" id="board" role="grid" aria-label="Tic Tac Toe board"></div>
+  </main>
+  <footer>
+    <button class="action" id="newGame">New Game</button>
+    <button class="action secondary" id="resetScore">Reset Score</button>
+  </footer>
+
+<script>
+(function () {
+  const board = document.getElementById('board');
+  const statusEl = document.getElementById('status');
+  const scoreXEl = document.getElementById('scoreX');
+  const scoreOEl = document.getElementById('scoreO');
+  const scoreDEl = document.getElementById('scoreD');
+  const newGameBtn = document.getElementById('newGame');
+  const resetScoreBtn = document.getElementById('resetScore');
+
+  const WIN_LINES = [
+    [0,1,2],[3,4,5],[6,7,8],
+    [0,3,6],[1,4,7],[2,5,8],
+    [0,4,8],[2,4,6]
+  ];
+
+  let cells = Array(9).fill('');
+  let turn = 'X';
+  let gameOver = false;
+  let scores = loadScores();
+
+  function loadScores() {
+    try {
+      const s = JSON.parse(localStorage.getItem('ttt-scores') || '{}');
+      return { X: s.X|0, O: s.O|0, D: s.D|0 };
+    } catch { return { X:0, O:0, D:0 }; }
+  }
+  function saveScores() {
+    try { localStorage.setItem('ttt-scores', JSON.stringify(scores)); } catch {}
+  }
+  function renderScores() {
+    scoreXEl.textContent = scores.X;
+    scoreOEl.textContent = scores.O;
+    scoreDEl.textContent = scores.D;
+  }
+
+  function buildBoard() {
+    board.innerHTML = '';
+    for (let i = 0; i < 9; i++) {
+      const btn = document.createElement('button');
+      btn.className = 'cell';
+      btn.setAttribute('data-i', i);
+      btn.setAttribute('aria-label', 'cell ' + (i+1));
+      btn.addEventListener('click', () => play(i));
+      board.appendChild(btn);
+    }
+  }
+
+  function play(i) {
+    if (gameOver || cells[i]) return;
+    cells[i] = turn;
+    const btn = board.children[i];
+    btn.textContent = turn;
+    btn.classList.add(turn.toLowerCase());
+    btn.disabled = true;
+
+    const winLine = findWin(turn);
+    if (winLine) {
+      gameOver = true;
+      winLine.forEach(idx => board.children[idx].classList.add('win'));
+      statusEl.textContent = turn + ' wins!';
+      statusEl.className = 'status win-' + turn.toLowerCase();
+      scores[turn]++;
+      saveScores();
+      renderScores();
+      disableAll();
+      return;
+    }
+    if (cells.every(c => c)) {
+      gameOver = true;
+      statusEl.textContent = "It's a draw";
+      statusEl.className = 'status';
+      scores.D++;
+      saveScores();
+      renderScores();
+      return;
+    }
+    turn = turn === 'X' ? 'O' : 'X';
+    statusEl.textContent = turn + "'s turn";
+    statusEl.className = 'status';
+  }
+
+  function findWin(player) {
+    for (const line of WIN_LINES) {
+      if (line.every(i => cells[i] === player)) return line;
+    }
+    return null;
+  }
+
+  function disableAll() {
+    for (const btn of board.children) btn.disabled = true;
+  }
+
+  function newGame() {
+    cells = Array(9).fill('');
+    gameOver = false;
+    turn = 'X';
+    statusEl.textContent = "X's turn";
+    statusEl.className = 'status';
+    for (const btn of board.children) {
+      btn.textContent = '';
+      btn.disabled = false;
+      btn.className = 'cell';
+    }
+  }
+
+  newGameBtn.addEventListener('click', newGame);
+  resetScoreBtn.addEventListener('click', () => {
+    scores = { X:0, O:0, D:0 };
+    saveScores();
+    renderScores();
+  });
+
+  buildBoard();
+  renderScores();
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
+})();
+</script>
+</body>
+</html>
